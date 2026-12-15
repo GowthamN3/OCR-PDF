@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo to OCR PDF</title>
+<meta name="claude:search" content="A browser tool that turns phone photos of a laptop screen into one clean, searchable PDF. You add photos of document pages or slides; it straightens each screen, joins overlapping photos so lines are not repeated, removes running headers, footers and logos, and adds an OCR text layer. Also called a document scanner, photo-to-PDF converter or OCR PDF maker.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact work tool. IDEA: a pharmacy label / medicine box — the page is cut into ruled rectangles.
+   PICTURE: the working tray of photos with their detected screen outlines, then the finished pages.
+   COLOUR and TYPE: white, one emerald block, one pale-pink block, black rules; Schibsted Grotesk. Night #04140d.
+   LAYOUT: emerald title strip, then photos (wide) beside the rules panel, then the result strip. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0b0b,#e8f5ee);--mute:light-dark(#4a4f4c,#9fb8ab);--em:light-dark(#00a86b,#11b878);--emd:light-dark(#007a4e,#7fe0b4);--pink:light-dark(#ffd6e0,#3b1f29);--pinkk:light-dark(#3d1520,#ffd6e0);--line:light-dark(#0b0b0b,#cfe9dc);--soft:light-dark(#f2f6f4,#0b2219);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.08;text-wrap:balance;font-weight:800}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--em);color:#04140d;border-bottom:2px solid var(--line)}
+.top .wrap{display:flex;gap:20px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.top h1{font-size:clamp(32px,4.6vw,50px);letter-spacing:-.02em}
+.top p{margin:10px 0 0;max-width:62ch;font-size:17px}
+.top claude-header{--claude-color:#04140d;--claude-background:transparent;--claude-font-family:"Schibsted Grotesk",sans-serif}
+</style>
+<header class="top band">
+  <div class="wrap">
+    <div>
+      <h1>Screen photos to a searchable PDF</h1>
+      <p>Add photos of a document or slides on a laptop screen. Each one is straightened and cropped to the same size, overlaps are joined, headers and footers are cut, and the text becomes searchable — all inside your browser.</p>
+    </div>
+    
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:0;border:2px solid var(--line);border-top:0}
+.panel{padding:clamp(16px,2.2vw,28px)}
+.photos{border-right:2px solid var(--line)}
+.ph-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.ph-head h2,.rules h2,.out h2{font-size:26px}
+.count{color:var(--mute);font-size:15px}
+.btn{min-height:44px;padding:10px 18px;border:2px solid var(--line);background:var(--bg);border-radius:10px;font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--soft)}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.dark:hover{filter:brightness(1.15)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn svg{width:20px;height:20px;flex:none}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:28px 18px;text-align:center;background:var(--soft);transition:background .15s}
+.drop.on{background:var(--pink)}
+.drop strong{display:block;font-size:20px;margin-bottom:4px}
+.drop p{margin:0 0 14px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:16px}
+.card{position:relative;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.card.drag{opacity:.4}.card.over{outline:3px solid var(--em)}
+.card .im{position:relative;aspect-ratio:4/3;background:#111}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.card svg.q{position:absolute;inset:0;width:100%;height:100%}
+.card .bar{display:flex;align-items:center;gap:2px;padding:4px 4px 4px 10px;border-top:2px solid var(--line)}
+.card .n{font-weight:800;margin-right:auto;font-size:15px}
+.card .bar button{width:36px;height:36px;border:0;background:none;border-radius:8px;display:grid;place-items:center}
+.card .bar button:hover{background:var(--soft)}
+.card .bar svg{width:18px;height:18px}
+.card .st{position:absolute;left:6px;top:6px;background:var(--bg);color:var(--ink);font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;border:1.5px solid var(--line)}
+.card .st:empty{display:none}
+.card .st.ok{background:var(--em);color:#04140d}
+.empty{color:var(--mute);margin:14px 0 0}
+</style>
+<main class="wrap">
+<div class="main">
+  <section class="panel photos" aria-labelledby="ph-t">
+    <div class="ph-head">
+      <h2 id="ph-t">Photos</h2>
+      <span class="count" id="count">No photos yet</span>
+    </div>
+    <div class="drop" id="drop">
+      <strong>Drop photos here</strong>
+      <p>JPG, PNG or HEIC exported as JPG. Add them in reading order — you can drag to reorder.</p>
+      <label class="btn dark" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>Add photos</label>
+      <input id="file" type="file" accept="image/*" multiple class="sr">
+    </div>
+    <div class="grid" id="grid" aria-live="polite"></div>
+    <p class="empty" id="hint">The green outline on each photo shows the screen area that will be kept. Tap the corners button to adjust it or to erase a logo.</p>
+  </section>
+
+<style>
+.rules{background:var(--pink);color:var(--pinkk)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:10px;overflow:hidden;margin:14px 0 6px}
+.seg button{min-height:44px;border:0;background:transparent;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.mode-note{font-size:14px;margin:0 0 10px;opacity:.85}
+.tg{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:10px 0;border-top:1.5px solid color-mix(in srgb,var(--line) 35%,transparent)}
+.tg b{font-weight:700;font-size:16px}
+.tg small{grid-column:1;font-size:13.5px;opacity:.8;line-height:1.35}
+.tg input{grid-row:1/3;grid-column:2;appearance:none;width:50px;height:30px;border-radius:99px;background:color-mix(in srgb,var(--pinkk) 25%,transparent);border:2px solid var(--line);position:relative;cursor:pointer;transition:background .15s}
+.tg input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:2px solid var(--line);transition:transform .15s}
+.tg input:checked{background:var(--em)}
+.tg input:checked::after{transform:translateX(20px)}
+.tg.off{opacity:.45}
+.fld{display:grid;gap:4px;margin-top:12px}
+.fld label{font-weight:700;font-size:15px}
+.fld input,.fld select,.fld textarea{min-height:44px;font-size:16px;padding:9px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+details{margin-top:14px;border-top:1.5px solid color-mix(in srgb,var(--line) 35%,transparent);padding-top:8px}
+summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+</style>
+  <section class="panel rules" aria-labelledby="ru-t">
+    <h2 id="ru-t">Rules</h2>
+    <div class="seg" role="group" aria-label="What the photos show">
+      <button id="m-doc" aria-pressed="true">Document pages</button>
+      <button id="m-sld" aria-pressed="false">Slides</button>
+    </div>
+    <p class="mode-note" id="mnote">Photos overlap and run on from one to the next; they are joined into A4 or Letter pages.</p>
+    <div id="toggles"></div>
+    <div class="fld"><label for="erase">Erase words or logos</label><input id="erase" placeholder="e.g. Acme, Confidential" autocomplete="off"></div>
+    <div class="row2">
+      <div class="fld"><label for="psize">Page size</label><select id="psize"><option value="a4">A4</option><option value="letter">Letter</option></select></div>
+      <div class="fld"><label for="fname">File name</label><input id="fname" value="Document OCR" autocomplete="off"></div>
+    </div>
+    <details>
+      <summary>More options</summary>
+      <div class="fld"><label for="xhead">Extra header phrases to remove</label><input id="xhead" placeholder="comma separated, e.g. Doc ID:, Revision"></div>
+      <div class="fld"><label for="xfoot">Extra footer phrases to remove</label><input id="xfoot" placeholder="comma separated, e.g. Printed copy, Confidential"></div>
+      <div class="fld"><label for="prev">Add after an existing PDF (optional)</label><input id="prev" type="file" accept="application/pdf" multiple></div>
+    </details>
+  </section>
+</div>
+</main>
+
+<style>
+.ask{border:2px solid var(--line);border-top:0;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+.ask .panel:first-child{border-right:2px solid var(--line)}
+.ask h2{font-size:22px;margin-bottom:6px}
+.ask p{margin:0 0 10px;color:var(--mute);font-size:15px}
+.box{position:relative}
+.box textarea{width:100%;min-height:110px;resize:vertical;font-size:16px;padding:12px 60px 12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}
+.mic{position:absolute;right:10px;top:10px;width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:var(--bg);display:grid;place-items:center}
+.mic svg{width:22px;height:22px}
+.mic[hidden]{display:none}
+.mic.live{background:var(--warn);color:#fff;border-color:var(--warn);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--warn) 25%,transparent)}}
+.acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.applied{font-size:14.5px;color:var(--emd);min-height:1.4em}
+.go{display:flex;flex-direction:column;justify-content:center;gap:12px;background:var(--soft)}
+.go .btn{justify-content:center;min-height:60px;font-size:19px}
+.prog{height:12px;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:var(--bg)}
+.prog i{display:block;height:100%;width:0;background:var(--em);transition:width .25s}
+.stage{font-size:15px;min-height:1.5em}
+</style>
+<section class="wrap" aria-label="Instructions and build">
+<div class="ask">
+  <div class="panel">
+    <h2><label for="instr">Your instructions</label></h2>
+    <p>Type or speak anything extra — for example a file name, words to erase, or which headers to keep.</p>
+    <div class="box">
+      <textarea id="instr" placeholder="Name the file Quality Manual Guide, remove the Acme logo from every page and keep the exhibit page numbers."></textarea>
+      <button class="mic" id="mic" hidden aria-label="Speak instructions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    </div>
+    <div class="acts">
+      <button class="btn" id="apply">Apply instructions</button>
+      <span class="applied" id="applied" aria-live="polite"></span>
+    </div>
+  </div>
+  <div class="panel go">
+    <button class="btn dark" id="build" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg>Build PDF</button>
+    <div class="prog" aria-hidden="true"><i id="bar"></i></div>
+    <div class="stage" id="stage" role="status">Add photos to start.</div>
+  </div>
+</div>
+</section>
+
+<style>
+.out{border:2px solid var(--line);border-top:0;margin-bottom:40px}
+.out-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:clamp(16px,2.2vw,28px);border-bottom:2px solid var(--line);background:var(--em);color:#04140d}
+.out-head .btn{background:#04140d;color:#fff;border-color:#04140d}
+.meta{font-size:15px}
+.pages{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px clamp(16px,2.2vw,28px);background:var(--soft)}
+.pg{flex:none;scroll-snap-align:start;width:min(300px,72vw);margin:0}
+.pg img{width:100%;display:block;border:2px solid var(--line);background:#fff;box-shadow:6px 6px 0 color-mix(in srgb,var(--line) 18%,transparent)}
+.pg figcaption{font-size:14px;margin-top:6px;color:var(--mute)}
+.nav{display:flex;gap:8px;padding:0 clamp(16px,2.2vw,28px) 16px;background:var(--soft)}
+.nav .btn{min-width:44px;padding:8px 14px}
+.rep{padding:clamp(16px,2.2vw,28px)}
+.rep h3{font-size:20px;margin-bottom:8px}
+.rep ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.rep li{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:15.5px}
+.rep li::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--em);margin-top:6px}
+.rep li.w::before{background:var(--warn);border-radius:2px}
+.save-note{font-size:14px;color:#04140d;max-width:40ch}
+@media(max-width:860px){.main,.ask{grid-template-columns:1fr}.photos,.ask .panel:first-child{border-right:0;border-bottom:2px solid var(--line)}}
+</style>
+<section class="wrap out" id="out" hidden aria-labelledby="out-t">
+  <div class="out-head">
+    <div><h2 id="out-t">Your PDF</h2><div class="meta" id="meta"></div></div>
+    <div><button class="btn" id="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download PDF</button><div class="save-note" id="savenote"></div></div>
+  </div>
+  <div class="pages" id="pages" tabindex="0" aria-label="Page previews"></div>
+  <div class="nav"><button class="btn" id="pv" aria-label="Previous pages">‹</button><button class="btn" id="nx" aria-label="Next pages">›</button></div>
+  <div class="rep"><h3>What was done</h3><ul id="rep"></ul></div>
+</section>
+
+<style>
+dialog.ed{width:min(1100px,96vw);max-height:96vh;border:2px solid var(--line);border-radius:16px;padding:0;background:var(--bg);color:var(--ink)}
+dialog.ed::backdrop{background:rgba(4,20,13,.6)}
+.ed-h{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;border-bottom:2px solid var(--line)}
+.ed-h h3{font-size:22px}
+.tabs{display:flex;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+.tabs button{min-height:40px;padding:6px 14px;border:0;background:none;font-weight:700}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ed-b{padding:14px 16px;display:grid;gap:10px}
+.stagebox{position:relative;margin:0 auto;touch-action:none;user-select:none;background:#111}
+.stagebox canvas{display:block;width:100%;height:100%}
+.stagebox svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hd{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--em);border:3px solid #fff;box-shadow:0 0 0 2px #04140d;cursor:grab;touch-action:none}
+.er{position:absolute;background:color-mix(in srgb,var(--pink) 55%,transparent);border:2px solid var(--warn)}
+.er button{position:absolute;right:-12px;top:-12px;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:var(--bg);font-weight:800;line-height:1;padding:0}
+.ed-f{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:12px 16px;border-top:2px solid var(--line)}
+.ed-f div{display:flex;gap:10px;flex-wrap:wrap}
+.tip{font-size:14px;color:var(--mute);margin:0}
+</style>
+<dialog class="ed" id="ed" aria-labelledby="ed-t">
+  <div class="ed-h">
+    <h3 id="ed-t">Photo 1</h3>
+    <div class="tabs" role="group" aria-label="Edit mode"><button id="t-c" aria-pressed="true">Corners</button><button id="t-e" aria-pressed="false">Erase areas</button></div>
+  </div>
+  <div class="ed-b">
+    <p class="tip" id="ed-tip">Drag the four green corners onto the edges of the page you want to keep. Leave out the browser bar and taskbar.</p>
+    <div class="stagebox" id="sb"><canvas id="cv"></canvas><svg id="ov"></svg></div>
+  </div>
+  <div class="ed-f">
+    <div id="ed-tools"><button class="btn" id="e-auto">Auto-detect</button><button class="btn" id="e-full">Whole photo</button><button class="btn" id="e-rot">Rotate 90°</button></div>
+    <div><button class="btn dark" id="e-done">Done</button></div>
+  </div>
+</dialog>
+
+<footer class="wrap" style="padding:0 max(4vw,16px) 40px;color:var(--mute);font-size:14px">Photos are processed on this device and are not uploaded. Nothing is sent anywhere; the text reader and PDF library load from public CDNs.</footer>
+
+<script>
+// ---------- image core (pure functions on {w,h,d:Uint8ClampedArray RGBA}) ----------
+const Core = (() => {
+  const gray = (im) => {
+    const g = new Uint8Array(im.w * im.h), d = im.d;
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    return g;
+  };
+  const resize = (im, s) => { // box/bilinear downscale
+    const w = Math.max(1, Math.round(im.w * s)), h = Math.max(1, Math.round(im.h * s)), o = new Uint8ClampedArray(w * h * 4);
+    const fx = im.w / w, fy = im.h / h;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const x0 = Math.floor(x * fx), y0 = Math.floor(y * fy), x1 = Math.max(x0 + 1, Math.floor((x + 1) * fx)), y1 = Math.max(y0 + 1, Math.floor((y + 1) * fy));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let yy = y0; yy < y1 && yy < im.h; yy++) for (let xx = x0; xx < x1 && xx < im.w; xx++) { const k = (yy * im.w + xx) * 4; r += im.d[k]; g += im.d[k + 1]; b += im.d[k + 2]; n++; }
+      const k = (y * w + x) * 4; o[k] = r / n; o[k + 1] = g / n; o[k + 2] = b / n; o[k + 3] = 255;
+    }
+    return { w, h, d: o };
+  };
+  const otsu = (g) => {
+    const hist = new Float64Array(256); for (const v of g) hist[v]++;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let sB = 0, wB = 0, best = 0, t = 128; const tot = g.length;
+    for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i];
+      const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; t = i; } }
+    return t;
+  };
+  const morph = (m, w, h, r, dilate) => { // separable square max/min on 0/1 mask
+    const a = new Uint8Array(m.length), b = new Uint8Array(m.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = dilate ? 0 : 1;
+      for (let k = -r; k <= r; k++) { const xx = x + k; if (xx < 0 || xx >= w) continue; const p = m[y * w + xx]; if (dilate ? p : !p) { v = dilate ? 1 : 0; break; } } a[y * w + x] = v; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = dilate ? 0 : 1;
+      for (let k = -r; k <= r; k++) { const yy = y + k; if (yy < 0 || yy >= h) continue; const p = a[yy * w + x]; if (dilate ? p : !p) { v = dilate ? 1 : 0; break; } } b[y * w + x] = v; }
+    return b;
+  };
+  // Find the bright screen inside a photo: largest bright region, its four extreme corners.
+  const detectQuad = (im) => {
+    const s = Math.min(1, 420 / Math.max(im.w, im.h)), sm = resize(im, s), g = gray(sm), w = sm.w, h = sm.h;
+    const t = Math.min(95, Math.max(45, otsu(g) * 0.55));
+    let m = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) m[i] = g[i] > t ? 1 : 0;
+    m = morph(morph(m, w, h, 2, true), w, h, 2, false); // close text holes
+    m = morph(m, w, h, 1, false); // open thin bridges
+    const lab = new Int32Array(g.length); let best = 0, bestN = 0, cur = 0; const st = new Int32Array(g.length);
+    for (let i = 0; i < g.length; i++) { if (!m[i] || lab[i]) continue; cur++; let n = 0, sp = 0; st[sp++] = i; lab[i] = cur;
+      while (sp) { const p = st[--sp]; n++; const x = p % w, y = (p - x) / w;
+        if (x > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = cur; st[sp++] = p - 1; }
+        if (x < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = cur; st[sp++] = p + 1; }
+        if (y > 0 && m[p - w] && !lab[p - w]) { lab[p - w] = cur; st[sp++] = p - w; }
+        if (y < h - 1 && m[p + w] && !lab[p + w]) { lab[p + w] = cur; st[sp++] = p + w; } }
+      if (n > bestN) { bestN = n; best = cur; } }
+    if (!best || bestN < g.length * 0.08) return fullQuad(im);
+    // boundary samples of the region, then a robust straight line per side
+    const top = [], bot = [], lef = [], rig = [];
+    for (let x = 0; x < w; x++) { let a = -1, b = -1; for (let y = 0; y < h; y++) if (lab[y * w + x] === best) { if (a < 0) a = y; b = y; } if (a >= 0) { top.push([x, a]); bot.push([x, b + 1]); } }
+    for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (lab[y * w + x] === best) { if (a < 0) a = x; b = x; } if (a >= 0) { lef.push([y, a]); rig.push([y, b + 1]); } }
+    const fit = (pts) => { let p = pts.slice(Math.floor(pts.length * 0.15), Math.ceil(pts.length * 0.85)); if (p.length < 4) p = pts; let A = 0, B = 0;
+      for (let it = 0; it < 4; it++) { const n = p.length; let st = 0, sv = 0, stt = 0, stv = 0; for (const [t, v] of p) { st += t; sv += v; stt += t * t; stv += t * v; }
+        const den = n * stt - st * st; A = den ? (n * stv - st * sv) / den : 0; B = (sv - A * st) / n;
+        const res = p.map(([t, v]) => Math.abs(v - (A * t + B))), med = res.slice().sort((x, y) => x - y)[res.length >> 1];
+        const lim = Math.max(1.5, med * 2.5), q = p.filter((_, i) => res[i] <= lim); if (q.length < 4 || q.length === p.length) break; p = q; }
+      return [A, B]; };
+    const T = fit(top), Bt = fit(bot), L = fit(lef), R = fit(rig);
+    // y = a x + b (top/bottom), x = c y + d (left/right) -> intersection
+    const cross = ([a, b], [c, d]) => { const y = (a * d + b) / (1 - a * c); return [c * y + d, y]; };
+    const k = 1 / s, clamp = (p) => [Math.min(im.w, Math.max(0, p[0] * k)), Math.min(im.h, Math.max(0, p[1] * k))];
+    const q = [cross(T, L), cross(T, R), cross(Bt, R), cross(Bt, L)].map(clamp);
+    return inset(q, 0.004);
+  };
+  const fullQuad = (im) => [[0, 0], [im.w, 0], [im.w, im.h], [0, im.h]];
+  const inset = (q, f) => { const cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4; return q.map(p => [p[0] + (cx - p[0]) * f, p[1] + (cy - p[1]) * f]); };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const quadSize = (q) => { const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); return [(d(q[0], q[1]) + d(q[3], q[2])) / 2, (d(q[0], q[3]) + d(q[1], q[2])) / 2]; };
+  // homography mapping unit square corners -> quad
+  const squareToQuad = (q) => {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    let g = 0, hh = 0; const den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(sx) > 1e-9 || Math.abs(sy) > 1e-9) { g = (sx * dy2 - dx2 * sy) / den; hh = (dx1 * sy - sx * dy1) / den; }
+    return [x1 - x0 + g * x1, x3 - x0 + hh * x3, x0, y1 - y0 + g * y1, y3 - y0 + hh * y3, y0, g, hh, 1];
+  };
+  const warp = (im, q, W, H) => {
+    const M = squareToQuad(q), o = new Uint8ClampedArray(W * H * 4), d = im.d, iw = im.w, ih = im.h;
+    for (let y = 0; y < H; y++) { const v = (y + 0.5) / H;
+      for (let x = 0; x < W; x++) { const u = (x + 0.5) / W, z = M[6] * u + M[7] * v + 1;
+        let sx = (M[0] * u + M[1] * v + M[2]) / z - 0.5, sy = (M[3] * u + M[4] * v + M[5]) / z - 0.5;
+        sx = Math.max(0, Math.min(iw - 1.001, sx)); sy = Math.max(0, Math.min(ih - 1.001, sy));
+        const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, a = (yi * iw + xi) * 4, b = a + iw * 4, k = (y * W + x) * 4;
+        for (let c = 0; c < 3; c++) o[k + c] = (d[a + c] * (1 - fx) + d[a + 4 + c] * fx) * (1 - fy) + (d[b + c] * (1 - fx) + d[b + 4 + c] * fx) * fy;
+        o[k + 3] = 255; } }
+    return { w: W, h: H, d: o };
+  };
+  // Rows that are a straight edge across the whole width (browser toolbar bottom, taskbar top).
+  const fullEdges = (im) => {
+    const g = gray(im), w = im.w, h = im.h, rows = [];
+    const m0 = Math.floor(w * 0.03), m1 = Math.floor(w * 0.97);
+    for (let y = 2; y < h - 2; y++) { let n = 0, nl = 0, nr = 0;
+      for (let x = 0; x < w; x++) { const dv = Math.abs(g[(y + 2) * w + x] - g[(y - 2) * w + x]); if (dv > 10) { n++; if (x < m0) nl++; else if (x > m1) nr++; } }
+      if (n > w * 0.9 && nl > m0 * 0.6 && nr > (w - m1) * 0.6) rows.push(y); }
+    return rows;
+  };
+  const colorful = (im, y0, y1) => { let n = 0; const d = im.d;
+    for (let y = y0; y < y1; y++) for (let x = 0; x < im.w; x += 2) { const k = (y * im.w + x) * 4, mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]); if (mx - mn > 70) n++; }
+    return n / ((y1 - y0) * im.w / 2 || 1); };
+  // Trim browser chrome (top) and taskbar (bottom) inside the screen quad; returns new quad.
+  const trimChrome = (im, q) => {
+    const [sw, sh] = quadSize(q), W = 700, H = Math.max(200, Math.round(700 * sh / sw)), wi = warp(im, q, W, H), g = gray(wi), d = wi.d;
+    let top = 0, bot = 1;
+    // taskbar: a band of colourful icons spread across the width, near the bottom
+    const spread = (y) => { let c = 0; for (let b = 0; b < 20; b++) { let hit = false; for (let x = Math.floor(b * W / 20); x < Math.floor((b + 1) * W / 20) && !hit; x++) { const k = (y * W + x) * 4, mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]); if (mx > 60 && mx - mn > 0.35 * mx) hit = true; } if (hit) c++; } return c; };
+    let band = -1, miss = 0;
+    for (let y = H - 1; y > H * 0.72; y--) { if (spread(y) >= 9) { band = y; miss = 0; } else if (band > 0 && ++miss > H * 0.025) break; }
+    if (band > 0) bot = Math.max(0.6, (band - H * 0.012) / H);
+    // browser toolbar: first straight full-width edge in the top 10%
+    for (let y = 3; y < H * 0.1; y++) { let p = 0, n = 0; for (let x = 0; x < W; x++) { const dv = g[y * W + x] - g[(y - 3) * W + x]; if (dv > 4) p++; else if (dv < -4) n++; }
+      if (p > W * 0.75 || n > W * 0.75) { top = (y + 2) / H; } }
+    const L = lerp, nq = [L(q[0], q[3], top), L(q[1], q[2], top), L(q[1], q[2], bot), L(q[0], q[3], bot)];
+    return { quad: nq, top, bot };
+  };
+  // Even out lighting and whiten paper (photo of a screen -> clean page)
+  const flatten = (im, lo = 30, hi = 212) => {
+    const s = 0.25, sm = resize(im, s), w = sm.w, h = sm.h, r = 10, bg = new Float32Array(w * h * 3), tmp = new Float32Array(w * h * 3);
+    for (let c = 0; c < 3; c++) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let mx = 0; for (let k = -r; k <= r; k++) { const xx = Math.min(w - 1, Math.max(0, x + k)); const v = sm.d[(y * w + xx) * 4 + c]; if (v > mx) mx = v; } tmp[(y * w + x) * 3 + c] = mx; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let mx = 0; for (let k = -r; k <= r; k++) { const yy = Math.min(h - 1, Math.max(0, y + k)); const v = tmp[(yy * w + x) * 3 + c]; if (v > mx) mx = v; } bg[(y * w + x) * 3 + c] = mx; }
+    }
+    const blur = (a) => { const o = new Float32Array(a.length), R = 6;
+      for (let p = 0; p < 2; p++) { const src = p ? o.slice() : a;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { let sm2 = 0, n = 0;
+          for (let k = -R; k <= R; k++) { const xx = p ? x : x + k, yy = p ? y + k : y; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; sm2 += src[(yy * w + xx) * 3 + c]; n++; }
+          o[(y * w + x) * 3 + c] = sm2 / n; } }
+      return o; };
+    const B = blur(bg), o = new Uint8ClampedArray(im.d.length), sc = 255 / (hi - lo);
+    for (let y = 0; y < im.h; y++) { const fy = Math.min(h - 1.001, Math.max(0, (y + 0.5) * s - 0.5)), y0 = fy | 0, ty = fy - y0;
+      for (let x = 0; x < im.w; x++) { const fx = Math.min(w - 1.001, Math.max(0, (x + 0.5) * s - 0.5)), x0 = fx | 0, tx = fx - x0, k = (y * im.w + x) * 4;
+        let mn = 255;
+        for (let c = 0; c < 3; c++) { const i00 = (y0 * w + x0) * 3 + c, b = (B[i00] * (1 - tx) + B[i00 + 3] * tx) * (1 - ty) + (B[i00 + w * 3] * (1 - tx) + B[i00 + w * 3 + 3] * tx) * ty;
+          const v = (im.d[k + c] / Math.max(b, 1) * 255 - lo) * sc; o[k + c] = v; if (o[k + c] < mn) mn = o[k + c]; }
+        if (mn > 225) { o[k] = o[k + 1] = o[k + 2] = 255; } o[k + 3] = 255; } }
+    return { w: im.w, h: im.h, d: o };
+  };
+  // fill a rectangle with the median colour of the ring around it (logo / word eraser)
+  const erase = (im, x0, y0, x1, y1) => {
+    x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(im.w, Math.ceil(x1)); y1 = Math.min(im.h, Math.ceil(y1));
+    const ring = [], p = 6, d = im.d;
+    for (let y = Math.max(0, y0 - p); y < Math.min(im.h, y1 + p); y++) for (let x = Math.max(0, x0 - p); x < Math.min(im.w, x1 + p); x++) {
+      if (x >= x0 && x < x1 && y >= y0 && y < y1) continue; const k = (y * im.w + x) * 4; ring.push([d[k], d[k + 1], d[k + 2]]); }
+    if (!ring.length) return; const med = [0, 1, 2].map(c => ring.map(r => r[c]).sort((a, b) => a - b)[ring.length >> 1]);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * im.w + x) * 4; d[k] = med[0]; d[k + 1] = med[1]; d[k + 2] = med[2]; }
+  };
+  // ink profile per row (for snapping cuts into blank space)
+  const inkRows = (im, x0f = 0.12, x1f = 0.88) => { const g = gray(im), r = new Float32Array(im.h), a = Math.floor(im.w * x0f), b = Math.floor(im.w * x1f);
+    for (let y = 0; y < im.h; y++) { let n = 0; for (let x = a; x < b; x++) if (g[y * im.w + x] < 170) n++; r[y] = n; } return r; };
+  const snap = (ink, y, win) => { let best = y, bv = Infinity; for (let k = -win; k <= win; k++) { const yy = Math.round(y + k); if (yy < 0 || yy >= ink.length) continue; const v = ink[yy] * 1000 + Math.abs(k); if (v < bv) { bv = v; best = yy; } } return best; };
+  return { gray, resize, detectQuad, fullQuad, trimChrome, warp, quadSize, flatten, erase, inkRows, snap, inset };
+})();
+
+
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const tick = () => new Promise(r => setTimeout(r, 0));
+const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+const pct = (a, p) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const list = (s) => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+const IC = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 5l-7 7 7 7"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 5l7 7-7 7"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>'
+};
+
+/* ---------------- settings ---------------- */
+const TOG = [
+  ['straighten', 'Straighten and crop to the screen', 'Finds the laptop screen, squares it up and drops the bezel, browser bar and taskbar, so every page is the same size.', 'both'],
+  ['overlap', 'Match overlaps', 'Where two photos show the same lines, keeps them once so the text flows on in order.', 'doc'],
+  ['header', 'Remove headers', 'Running headers such as “Number: … Version … Status … Eff. Date / Name: …”.', 'both'],
+  ['footer', 'Remove footers', '“Retrieved on … Business Use Only … Page X of Y” lines.', 'both'],
+  ['title', 'Remove the title on page 1', 'Drops the document title block above section 1.', 'doc'],
+  ['breaks', 'Follow the original page breaks', 'Starts a new page wherever a footer and header were cut out.', 'doc'],
+  ['dedupe', 'Skip duplicate photos', 'Leaves out a photo whose text is already in the one before it.', 'both'],
+  ['clean', 'Clean background', 'Evens out screen glare and moiré and whitens the page; content is unchanged.', 'both'],
+  ['ocr', 'OCR text layer', 'Adds hidden text so the PDF can be searched and copied.', 'both']
+];
+const DEF = { mode: 'doc', straighten: true, overlap: true, header: true, footer: true, title: true, breaks: true, dedupe: true, clean: true, ocr: true, erase: '', psize: 'a4', fname: 'Document OCR', xhead: '', xfoot: '' };
+const loadSet = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('ocrpdf.settings') || '{}')); } catch (e) { return { ...DEF }; } };
+const S = { photos: [], set: loadSet(), busy: false, applied: '', out: null };
+const saveSet = () => { try { localStorage.setItem('ocrpdf.settings', JSON.stringify(S.set)); } catch (e) {} };
+
+$('toggles').innerHTML = TOG.map(([k, t, d]) => `<label class="tg" id="row-${k}"><b>${t}</b><small>${d}</small><input type="checkbox" id="t-${k}"></label>`).join('');
+const syncUI = () => {
+  const st = S.set, sl = st.mode === 'slides';
+  $('m-doc').setAttribute('aria-pressed', !sl); $('m-sld').setAttribute('aria-pressed', sl);
+  $('mnote').textContent = sl ? 'One photo per slide; each becomes a 16:9 page of the same size.' : 'Photos overlap and run on from one to the next; they are joined into A4 or Letter pages.';
+  for (const [k, , , m] of TOG) { $('t-' + k).checked = !!st[k]; $('row-' + k).classList.toggle('off', sl && m === 'doc'); }
+  $('erase').value = st.erase; $('psize').value = st.psize; $('fname').value = st.fname; $('xhead').value = st.xhead; $('xfoot').value = st.xfoot;
+  $('psize').disabled = sl;
+};
+syncUI();
+for (const [k] of TOG) $('t-' + k).addEventListener('change', (e) => { S.set[k] = e.target.checked; saveSet(); if (k === 'straighten') redetectAll(); });
+for (const k of ['erase', 'psize', 'fname', 'xhead', 'xfoot']) $(k).addEventListener('change', (e) => { S.set[k] = e.target.value; saveSet(); });
+const setMode = (m) => { if (S.set.mode === m) return; S.set.mode = m; saveSet(); syncUI(); redetectAll(); };
+$('m-doc').onclick = () => setMode('doc'); $('m-sld').onclick = () => setMode('slides');
+
+/* ---------------- photos ---------------- */
+let uid = 0;
+const loadBitmap = async (f) => {
+  try { return await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) {
+    const url = URL.createObjectURL(f);
+    try { const im = new Image(); im.src = url; await im.decode(); return await createImageBitmap(im); } finally { URL.revokeObjectURL(url); }
+  }
+};
+const makeSrc = (p) => {
+  const b = p.bmp, r = p.rot % 180 !== 0, w0 = r ? b.height : b.width, h0 = r ? b.width : b.height, s = Math.min(1, 2200 / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.translate(c.width / 2, c.height / 2); x.rotate(p.rot * Math.PI / 180);
+  x.drawImage(b, -b.width * s / 2, -b.height * s / 2, b.width * s, b.height * s);
+  p.src = c;
+  const t = document.createElement('canvas'), ts = 360 / Math.max(c.width, c.height); t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts);
+  t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); p.thumb = t.toDataURL('image/jpeg', 0.8);
+};
+const imgData = (c) => { const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { w: d.width, h: d.height, d: d.data }; };
+const detect = (p) => {
+  const im = imgData(p.src);
+  if (!S.set.straighten) { p.quad = Core.fullQuad(im); return; }
+  let q = Core.detectQuad(im);
+  if (S.set.mode === 'doc') q = Core.trimChrome(im, q).quad;
+  p.quad = q;
+};
+const redetectAll = async () => { for (const p of S.photos) if (p.auto) { detect(p); await tick(); } renderGrid(); };
+const addFiles = async (files) => {
+  const fs = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name));
+  if (!fs.length) return;
+  let i = 0;
+  for (const f of fs) {
+    stage(`Adding photo ${++i} of ${fs.length}…`);
+    try { const p = { id: ++uid, name: f.name, bmp: await loadBitmap(f), rot: 0, auto: true, erases: [], status: '' }; makeSrc(p); detect(p); S.photos.push(p); renderGrid(); }
+    catch (e) { stage(`Could not open ${f.name}.`); }
+    await tick();
+  }
+  stage(S.photos.length ? 'Ready. Check the green outlines, then Build PDF.' : 'Add photos to start.');
+};
+$('file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+const drop = $('drop');
+drop.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); drop.classList.add('on'); } });
+drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('on'); addFiles(e.dataTransfer.files); });
+document.addEventListener('paste', (e) => { if (e.clipboardData && e.clipboardData.files.length) addFiles(e.clipboardData.files); });
+
+const renderGrid = () => {
+  const n = S.photos.length;
+  $('count').textContent = n ? `${n} photo${n > 1 ? 's' : ''}` : 'No photos yet';
+  $('build').disabled = !n || S.busy;
+  $('grid').innerHTML = S.photos.map((p, i) => {
+    const c = p.src, pts = (p.quad || []).map(q => q.map(v => v.toFixed(1)).join(',')).join(' ');
+    const ok = /Done|Added/.test(p.status);
+    return `<div class="card" draggable="true" data-i="${i}"><div class="im"><img src="${p.thumb}" alt="Photo ${i + 1}">` +
+      (S.set.straighten ? `<svg class="q" viewBox="0 0 ${c.width} ${c.height}"><polygon points="${pts}" fill="rgba(0,168,107,.14)" stroke="#00d68a" stroke-width="${Math.max(c.width, c.height) / 140}"/></svg>` : '') +
+      `<span class="st${ok ? ' ok' : ''}">${esc(p.status)}</span></div><div class="bar"><span class="n">${i + 1}${p.auto ? '' : ' · edited'}</span>` +
+      `<button data-a="edit" aria-label="Adjust corners or erase areas on photo ${i + 1}">${IC.edit}</button>` +
+      `<button data-a="l" aria-label="Move photo ${i + 1} earlier" ${i ? '' : 'disabled'}>${IC.left}</button>` +
+      `<button data-a="r" aria-label="Move photo ${i + 1} later" ${i < n - 1 ? '' : 'disabled'}>${IC.right}</button>` +
+      `<button data-a="x" aria-label="Remove photo ${i + 1}">${IC.del}</button></div></div>`;
+  }).join('');
+  $('hint').hidden = !n;
+};
+const move = (i, j) => { if (j < 0 || j >= S.photos.length || S.busy) return; const [p] = S.photos.splice(i, 1); S.photos.splice(j, 0, p); renderGrid(); };
+$('grid').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b || S.busy) return;
+  const i = +b.closest('.card').dataset.i, a = b.dataset.a;
+  if (a === 'l') move(i, i - 1); else if (a === 'r') move(i, i + 1);
+  else if (a === 'x') { S.photos.splice(i, 1); renderGrid(); } else if (a === 'edit') openEd(S.photos[i]);
+});
+let dragI = -1;
+$('grid').addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (!c) return; dragI = +c.dataset.i; c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragI)); });
+$('grid').addEventListener('dragend', () => { dragI = -1; document.querySelectorAll('.card').forEach(c => c.classList.remove('drag', 'over')); });
+$('grid').addEventListener('dragover', (e) => { const c = e.target.closest('.card'); if (dragI < 0 || !c) return; e.preventDefault(); document.querySelectorAll('.card.over').forEach(x => x.classList.remove('over')); c.classList.add('over'); });
+$('grid').addEventListener('drop', (e) => { const c = e.target.closest('.card'); if (dragI < 0 || !c) return; e.preventDefault(); move(dragI, +c.dataset.i); });
+
+/* ---------------- editor ---------------- */
+const ED = { p: null, tab: 'c', quad: null, erases: [], k: 1, prev: null };
+const openEd = (p) => { ED.p = p; ED.quad = p.quad.map(a => a.slice()); ED.erases = p.erases.map(r => ({ ...r })); $('ed-t').textContent = `Photo ${S.photos.indexOf(p) + 1}`; $('ed').showModal(); setTab('c'); };
+const setTab = (t) => {
+  ED.tab = t; $('t-c').setAttribute('aria-pressed', t === 'c'); $('t-e').setAttribute('aria-pressed', t === 'e');
+  $('ed-tools').innerHTML = t === 'c' ? '<button class="btn" id="e-auto">Auto-detect</button><button class="btn" id="e-full">Whole photo</button><button class="btn" id="e-rot">Rotate 90°</button>' : '<button class="btn" id="e-clr">Clear erase areas</button>';
+  $('ed-tip').textContent = t === 'c' ? 'Drag the four green corners onto the edges of the page you want to keep. Leave out the browser bar and the taskbar.' : 'Drag a box over a logo or mark to paint it out with the surrounding colour. Tap × to undo a box.';
+  drawEd();
+};
+$('t-c').onclick = () => setTab('c'); $('t-e').onclick = () => setTab('e');
+const fitStage = (w, h) => { const mw = Math.min(1068, innerWidth * 0.96 - 32), mh = Math.max(240, innerHeight * 0.6); const k = Math.min(mw / w, mh / h); const sb = $('sb'); sb.style.width = w * k + 'px'; sb.style.height = h * k + 'px'; return k; };
+const paint = (c, w, h, k) => { const cv = $('cv'), r = devicePixelRatio || 1; cv.width = Math.round(w * k * r); cv.height = Math.round(h * k * r); cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height); };
+const drawEd = () => {
+  const sb = $('sb'); sb.querySelectorAll('.hd,.er').forEach(n => n.remove()); const ov = $('ov');
+  if (ED.tab === 'c') {
+    const c = ED.p.src, k = ED.k = fitStage(c.width, c.height); paint(c, c.width, c.height, k);
+    ov.setAttribute('viewBox', `0 0 ${c.width * k} ${c.height * k}`);
+    ov.innerHTML = `<polygon points="${ED.quad.map(p => p[0] * k + ',' + p[1] * k).join(' ')}" fill="rgba(0,168,107,.15)" stroke="#00d68a" stroke-width="2.5"/>`;
+    ED.quad.forEach((p, i) => { const h = document.createElement('div'); h.className = 'hd'; h.style.left = p[0] * k + 'px'; h.style.top = p[1] * k + 'px'; h.dataset.i = i; h.setAttribute('aria-label', ['Top left', 'Top right', 'Bottom right', 'Bottom left'][i] + ' corner'); sb.appendChild(h); });
+  } else {
+    const sl = S.set.mode === 'slides', [qw, qh] = Core.quadSize(ED.quad), W = 900, H = sl ? 506 : Math.round(900 * qh / qw);
+    const w = Core.warp(imgData(ED.p.src), ED.quad, W, H), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(new ImageData(w.d, W, H), 0, 0);
+    ED.prev = { W, H }; const k = ED.k = fitStage(W, H); paint(c, W, H, k); ov.innerHTML = '';
+    ED.erases.forEach((r, i) => { const d = document.createElement('div'); d.className = 'er'; Object.assign(d.style, { left: r.x0 * W * k + 'px', top: r.y0 * H * k + 'px', width: (r.x1 - r.x0) * W * k + 'px', height: (r.y1 - r.y0) * H * k + 'px' }); d.innerHTML = `<button data-i="${i}" aria-label="Undo erase box ${i + 1}">×</button>`; sb.appendChild(d); });
+  }
+};
+let drag = null;
+$('sb').addEventListener('pointerdown', (e) => {
+  const sb = $('sb'), r = sb.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (e.target.matches('.er button')) { ED.erases.splice(+e.target.dataset.i, 1); drawEd(); return; }
+  if (ED.tab === 'c') { const h = e.target.closest('.hd'); if (!h) return; drag = { t: 'h', i: +h.dataset.i, el: h }; }
+  else { const d = document.createElement('div'); d.className = 'er'; sb.appendChild(d); drag = { t: 'r', x, y, el: d }; }
+  sb.setPointerCapture(e.pointerId); e.preventDefault();
+});
+$('sb').addEventListener('pointermove', (e) => {
+  if (!drag) return; const r = $('sb').getBoundingClientRect(), x = Math.max(0, Math.min(r.width, e.clientX - r.left)), y = Math.max(0, Math.min(r.height, e.clientY - r.top));
+  if (drag.t === 'h') { ED.quad[drag.i] = [x / ED.k, y / ED.k]; drag.el.style.left = x + 'px'; drag.el.style.top = y + 'px'; $('ov').querySelector('polygon').setAttribute('points', ED.quad.map(p => p[0] * ED.k + ',' + p[1] * ED.k).join(' ')); }
+  else Object.assign(drag.el.style, { left: Math.min(x, drag.x) + 'px', top: Math.min(y, drag.y) + 'px', width: Math.abs(x - drag.x) + 'px', height: Math.abs(y - drag.y) + 'px' });
+});
+$('sb').addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  if (drag.t === 'r') { const r = $('sb').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, { W, H } = ED.prev, k = ED.k;
+    if (Math.abs(x - drag.x) > 6 && Math.abs(y - drag.y) > 6) ED.erases.push({ x0: Math.min(x, drag.x) / k / W, y0: Math.min(y, drag.y) / k / H, x1: Math.max(x, drag.x) / k / W, y1: Math.max(y, drag.y) / k / H }); drawEd(); }
+  drag = null;
+});
+$('ed-tools').addEventListener('click', (e) => {
+  const id = e.target.closest('button') && e.target.closest('button').id, p = ED.p; if (!id) return;
+  if (id === 'e-auto') { const im = imgData(p.src); let q = Core.detectQuad(im); if (S.set.mode === 'doc') q = Core.trimChrome(im, q).quad; ED.quad = q; }
+  if (id === 'e-full') ED.quad = Core.fullQuad({ w: p.src.width, h: p.src.height });
+  if (id === 'e-rot') { p.rot = (p.rot + 90) % 360; makeSrc(p); detect(p); ED.quad = p.quad.map(a => a.slice()); }
+  if (id === 'e-clr') ED.erases = [];
+  drawEd();
+});
+$('e-done').onclick = () => { const p = ED.p; const changed = JSON.stringify(p.quad) !== JSON.stringify(ED.quad); p.quad = ED.quad; p.erases = ED.erases; if (changed) p.auto = false; $('ed').close(); renderGrid(); };
+addEventListener('resize', () => { if ($('ed').open) drawEd(); });
+
+/* ---------------- instructions: dictation + Claude ---------------- */
+const cap = async (n) => null; const _unused = async (n) => {
+  if (!(window.claude && typeof window.claude.use === 'function')) return null;
+  try { return await window.claude.use(n); } catch (e) { return null; }
+};
+const capSample = cap('sample'), capDl = cap('downloads');
+let dict = null, live = false, base = '';
+cap('dictation').then((d) => {
+  if (!d) return; dict = d; $('mic').hidden = false;
+  d.onPartial(({ text }) => { $('instr').value = base + text; });
+  d.onFinal(({ text }) => { base = (base + text).replace(/\s*$/, ' '); $('instr').value = base; });
+  d.onState(({ state }) => { live = state === 'listening'; $('mic').classList.toggle('live', live); $('mic').setAttribute('aria-label', live ? 'Stop listening' : 'Speak instructions'); });
+});
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) { $('mic').hidden = false; let rec = null;
+  $('mic').addEventListener('click', () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = navigator.language || 'en-IN'; rec.interimResults = true; rec.continuous = true;
+    const b0 = $('instr').value ? $('instr').value.replace(/\s*$/, ' ') : ''; let fin = '';
+    rec.onresult = (e) => { let mid = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t + ' '; else mid += t; } $('instr').value = b0 + fin + mid; };
+    rec.onend = () => { rec = null; $('mic').classList.remove('live'); $('mic').setAttribute('aria-label', 'Speak instructions'); };
+    rec.onerror = () => {};
+    try { rec.start(); $('mic').classList.add('live'); $('mic').setAttribute('aria-label', 'Stop listening'); } catch (e) { rec = null; }
+  }); }
+$('mic').addEventListener('click', () => {
+  if (!dict) return;
+  if (live) { dict.stop().catch(() => {}); return; }
+  base = $('instr').value ? $('instr').value.replace(/\s*$/, ' ') : '';
+  dict.start().catch((e) => { if (e && e.code === 'not_granted') $('mic').hidden = true; });
+});
+const KEYS = { mode: ['doc', 'slides'], psize: ['a4', 'letter'] };
+const applyPatch = (pt) => {
+  const ch = [];
+  for (const [k, v] of Object.entries(pt || {})) {
+    if (!(k in DEF)) continue;
+    if (KEYS[k]) { if (KEYS[k].includes(v) && S.set[k] !== v) { S.set[k] = v; ch.push(k); } }
+    else if (typeof DEF[k] === 'boolean') { if (typeof v === 'boolean' && S.set[k] !== v) { S.set[k] = v; ch.push(k); } }
+    else if (typeof v === 'string' || Array.isArray(v)) { const s = Array.isArray(v) ? v.join(', ') : v; if (S.set[k] !== s) { S.set[k] = s; ch.push(k); } }
+  }
+  saveSet(); syncUI(); if (ch.includes('mode') || ch.includes('straighten')) redetectAll();
+  return ch;
+};
+const localParse = (t) => {
+  const p = {}, n = [], lo = t.toLowerCase();
+  if (/\bslides?\b|power ?point|\bppt\b|presentation/.test(lo)) { p.mode = 'slides'; n.push('slides mode'); }
+  else if (/document mode|\bdocument pages\b/.test(lo)) { p.mode = 'doc'; n.push('document mode'); }
+  const nm = t.match(/(?:name|call|save|title)\s+(?:the\s+|this\s+)?(?:file|pdf|it|document)?\s*(?:as|to|is)?\s*["“']?([^"”'\n.,;]{2,60})/i);
+  if (nm) { p.fname = nm[1].trim(); n.push(`file name “${p.fname}”`); }
+  const er = [...t.matchAll(/(?:remove|erase|delete|hide|crop out|crop)\s+(?:the\s+)?["“']?([A-Za-z0-9&'’ .-]{2,40}?)["”']?\s+(?:logo|word|watermark|text|mark)s?\b/gi)].map(m => m[1].trim());
+  if (er.length) { p.erase = [...new Set([...list(S.set.erase), ...er])].join(', '); n.push('erase ' + er.join(', ')); }
+  const tg = (k, re, on) => { if (re.test(lo)) { p[k] = on; n.push((on ? 'remove ' : 'keep ') + k); } };
+  tg('header', /(keep|don'?t remove|do not remove|leave)[^.]{0,20}headers?/, false); tg('header', /(remove|cut|strip|crop|delete)[^.]{0,20}headers?/, true);
+  tg('footer', /(keep|don'?t remove|do not remove|leave)[^.]{0,20}footers?/, false); tg('footer', /(remove|cut|strip|crop|delete)[^.]{0,20}footers?/, true);
+  if (/first page[^.]{0,30}(header|title)|(header|title)[^.]{0,30}first page/.test(lo)) { p.title = !/keep/.test(lo); n.push((p.title ? 'remove' : 'keep') + ' page-1 title'); }
+  if (/(no|without|skip|turn off)\s+ocr/.test(lo)) { p.ocr = false; n.push('no text layer'); }
+  if (/(keep|allow) duplicates?/.test(lo)) { p.dedupe = false; n.push('keep duplicates'); }
+  if (/\bletter\b/.test(lo)) { p.psize = 'letter'; n.push('Letter pages'); } else if (/\ba4\b/.test(lo)) { p.psize = 'a4'; n.push('A4 pages'); }
+  if (/(no|don'?t|skip)\s+(clean|whiten)/.test(lo)) { p.clean = false; n.push('keep original background'); }
+  return { p, n };
+};
+const applied = (t) => { $('applied').textContent = t; };
+const applyInstr = async () => {
+  const t = $('instr').value.trim(); if (!t) { applied('Nothing to apply yet.'); return; }
+  $('apply').disabled = true;
+  let done = false;
+  const smp = await Promise.race([capSample, new Promise(r => setTimeout(() => r(null), 4000))]);
+  if (smp) {
+    applied('Reading your instructions…');
+    const cur = {}; for (const k in DEF) cur[k] = S.set[k];
+    const prompt = `You configure a tool that turns phone photos of a laptop screen into one searchable PDF.
+Current settings (JSON): ${JSON.stringify(cur)}
+Meanings: mode "doc" (document pages; photos overlap and run on) or "slides" (one photo per slide). straighten: crop to the screen and square it up. overlap: where two photos show the same lines keep them once. header: remove running headers. footer: remove footers such as "Retrieved on … Page X of Y". title: remove the document title block above section 1 on page 1. breaks: start a new page where a footer was cut. dedupe: skip duplicate photos. clean: whiten the background. ocr: add a searchable text layer. erase: comma-separated words or logo text to paint out. psize: "a4" or "letter". fname: output file name without .pdf. xhead / xfoot: comma-separated extra phrases that mark header / footer lines.
+User instructions: """${t}"""
+Reply with JSON only: {"settings": {only the keys to change, with the full new value}, "summary": "one short sentence saying what changed", "unsupported": "anything you could not map to a setting, or an empty string"}`;
+    try { const r = await smp.json(prompt, { modelTier: 'quick' }); if (r && typeof r === 'object') { applyPatch(r.settings); applied((r.summary || 'Applied.') + (r.unsupported ? ` Not covered by a rule: ${r.unsupported}` : '')); done = true; } }
+    catch (e) { /* fall back to the built-in reader */ }
+  }
+  if (!done) { const { p, n } = localParse(t); applyPatch(p); applied(n.length ? 'Applied: ' + n.join('; ') + '.' : 'No rule changes found in that text — the switches above are unchanged.'); }
+  S.applied = t; $('apply').disabled = false;
+};
+$('apply').onclick = applyInstr;
+
+/* ---------------- OCR ---------------- */
+const libReady = async (name, ms = 30000) => { const t0 = Date.now(); while (!window[name]) { if (Date.now() - t0 > ms) throw new Error(name + ' did not load'); await new Promise(r => setTimeout(r, 150)); } return window[name]; };
+let workerP = null, ocrHook = null;
+const getWorker = () => {
+  if (workerP) return workerP;
+  workerP = (async () => {
+    const T = await libReady('Tesseract');
+    const logger = (m) => { if (ocrHook) ocrHook(m); else if (m.status) stage('Loading the text reader… ' + Math.round((m.progress || 0) * 100) + '%'); };
+    const withT = (p) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(new Error('timeout')), 120000))]);
+    try { return await withT(T.createWorker('eng', 1, { logger })); }
+    catch (e) { return await withT(T.createWorker('eng', 1, { cacheMethod: 'none', logger })); }
+  })();
+  workerP.catch(() => { workerP = null; });
+  return workerP;
+};
+const linesOf = (data) => {
+  let L = data.lines;
+  if (!L || !L.length) { L = []; for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) L.push(l); }
+  return L.map(l => ({ text: (l.text || '').replace(/\s+/g, ' ').trim(), x0: l.bbox.x0, y0: l.bbox.y0, x1: l.bbox.x1, y1: l.bbox.y1, conf: l.confidence,
+    words: (l.words || []).map(w => ({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1, conf: w.confidence })) }))
+    .filter(l => /[A-Za-z0-9]/.test(l.text) && l.y1 > l.y0).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+};
+
+/* ---------------- rules shared by both modes ---------------- */
+const rules = (st) => {
+  const xh = list(st.xhead).map(reEsc), xf = list(st.xfoot).map(reEsc);
+  return {
+    foot: new RegExp('retrieved on|business use only|own\\.?\\s*facility|doc\\.?\\s*type\\s*:|prev\\.?\\s*document|^\\W*page:\\s*\\d+\\s*of\\s*\\d+' + (xf.length ? '|' + xf.join('|') : ''), 'i'),
+    page: /\bpage:?\s*\d+\s*(of|\/)\s*\d+/i,
+    head: new RegExp('number:\\s*\\S+.{0,50}(version|status)|eff\\.?\\s*date\\s*:|status:\\s*(effective|draft|approved|obsolete)|^\\W{0,3}name:\\s|^\\W{0,3}version:\\s*\\d' + (xh.length ? '|' + xh.join('|') : ''), 'i'),
+    chrome: /\bfind\s+te|\bcreate\s*$|\.\.\.\s*[x×]|^\W{0,3}[x×+]\W{0,3}$|^\W*(file|edit|view|home|insert)\s+(edit|view|insert|help)\b/i
+  };
+};
+const markHF = (L, st, R, pitch) => {
+  const m = L.map(l => (st.footer && R.foot.test(l.text)) ? 'f' : (st.header && R.head.test(l.text)) ? 'h' : '');
+  if (st.footer) L.forEach((l, i) => { if (!m[i] && R.page.test(l.text) && L.some((o, j) => m[j] && Math.abs((o.y0 + o.y1) / 2 - (l.y0 + l.y1) / 2) < 2.5 * pitch)) m[i] = 'f'; });
+  return m;
+};
+const eraseWords = (w, L, words, agg, idx) => {
+  if (!words.length) return [];
+  const toks = words.map(x => x.split(/\s+/).map(norm).filter(Boolean)).filter(t => t.length), boxes = [];
+  for (const l of L) {
+    const ws = l.words; if (!ws.length) continue;
+    for (const t of toks) for (let i = 0; i + t.length <= ws.length; i++) {
+      if (!t.every((tk, j) => { const a = norm(ws[i + j].text); return a === tk || (tk.length >= 4 && a.startsWith(tk) && a.length <= tk.length + 2); })) continue;
+      const g = ws.slice(i, i + t.length), h = Math.max(...g.map(a => a.y1 - a.y0)), e = i + t.length;
+      const gl = i > 0 ? g[0].x0 - ws[i - 1].x1 : Infinity, gr = e < ws.length ? ws[e].x0 - g[g.length - 1].x1 : Infinity;
+      const alone = t.length > 1 || ws.length <= t.length + 1 || (gl > h * 2.5 && gr > h * 2.5);
+      if (!alone) { agg.kept.add(idx + 1); continue; } // a word inside a sentence is content: keep it
+      const pad = Math.max(4, h * 0.25), bx = [Math.min(...g.map(a => a.x0)) - pad, Math.min(...g.map(a => a.y0)) - pad, Math.max(...g.map(a => a.x1)) + pad, Math.max(...g.map(a => a.y1)) + pad];
+      Core.erase(w, ...bx); g.forEach(a => { a.erased = true; }); boxes.push(bx.map((v, k) => v / (k % 2 ? w.h : w.w))); agg.erased.add(idx + 1); agg.n++;
+    }
+  }
+  return boxes;
+};
+const lineText = (l) => l.words.length && l.words.some(w => w.erased) ? l.words.filter(w => !w.erased).map(w => w.text).join(' ') : l.text;
+const toCanvas = (w) => { const c = document.createElement('canvas'); c.width = w.w; c.height = w.h; c.getContext('2d').putImageData(new ImageData(w.d, w.w, w.h), 0, 0); return c; };
+const toBlob = (c, q = 0.9) => new Promise((r, rj) => c.toBlob(b => b ? r(b) : rj(new Error('encode')), 'image/jpeg', q));
+
+const processPhoto = async (p, idx, worker, st, rep, onOcr, agg) => {
+  const sl = st.mode === 'slides', im = imgData(p.src), q = st.straighten ? p.quad : Core.fullQuad(im);
+  const [qw, qh] = Core.quadSize(q), W = sl ? 1920 : 1600, H = sl ? 1080 : Math.min(5000, Math.round(1600 * qh / qw));
+  let w = Core.warp(im, q, W, H); await tick();
+  if (st.clean) { w = Core.flatten(w); await tick(); }
+  for (const r of p.erases) Core.erase(w, r.x0 * W, r.y0 * H, r.x1 * W, r.y1 * H);
+  let L = [];
+  if (worker) { ocrHook = onOcr; try { const { data } = await worker.recognize(toCanvas(w), {}, { blocks: true, text: true }); L = linesOf(data); } catch (e) { rep.push(['w', `Text could not be read on photo ${idx + 1}.`]); } ocrHook = null; }
+  const marks = eraseWords(w, L, list(st.erase), agg, idx);
+  const hs = L.flatMap(l => l.words.filter(x => x.conf > 60 && /[a-z]{3,}/i.test(x.text)).map(x => x.y1 - x.y0));
+  const hMed = median(hs) || median(L.map(l => l.y1 - l.y0)) || 0;
+  const gaps = []; for (let i = 1; i < L.length; i++) { const d = L[i].y0 - L[i - 1].y0; if (d > hMed * 0.6) gaps.push(d); }
+  const pitch = median(gaps) || hMed * 1.6 || 40;
+  if (sl && (st.header || st.footer) && L.length) { const m = markHF(L, st, rules(st), pitch); L.forEach((l, i) => { if (m[i]) { const ws = l.words.length ? l.words : [l]; let a = 0; for (let k = 1; k <= ws.length; k++) { if (k === ws.length || ws[k].x0 - ws[k - 1].x1 > (l.y1 - l.y0) * 2.5) { const g = ws.slice(a, k); Core.erase(w, Math.min(...g.map(o => o.x0)) - 6, l.y0 - 6, Math.max(...g.map(o => o.x1)) + 6, l.y1 + 6); a = k; } } l.gone = true; agg.hf.add(idx + 1); } }); }
+  const c = toCanvas(w), blob = await toBlob(c, 0.92);
+  return { i: idx, W, H, blob, lines: L, hMed, pitch, ink: Core.inkRows(w), marks };
+};
+
+// Slides share one layout: a logo erased on two or more slides is also painted out where the reader missed it.
+const replayMarks = async (items, agg) => {
+  const all = items.flatMap(it => it.marks.map(m => ({ it, m }))), groups = [];
+  for (const x of all) { const cx = (x.m[0] + x.m[2]) / 2, cy = (x.m[1] + x.m[3]) / 2; const g = groups.find(g => Math.abs(g.cx - cx) < 0.03 && Math.abs(g.cy - cy) < 0.04); if (g) { g.its.add(x.it); g.box = [Math.min(g.box[0], x.m[0]), Math.min(g.box[1], x.m[1]), Math.max(g.box[2], x.m[2]), Math.max(g.box[3], x.m[3])]; } else groups.push({ cx, cy, its: new Set([x.it]), box: x.m.slice() }); }
+  agg.again = 0;
+  for (const g of groups) { if (g.its.size < 2) continue;
+    for (const it of items) { if (g.its.has(it)) continue;
+      const bm = await createImageBitmap(it.blob), c = document.createElement('canvas'); c.width = it.W; c.height = it.H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0); bm.close && bm.close();
+      const [x0, y0, x1, y1] = [g.box[0] * it.W, g.box[1] * it.H, g.box[2] * it.W, g.box[3] * it.H].map(Math.round), w = imgData(c);
+      let ink = 0, tot = 0; const gq = Core.gray(w), bg = median(Array.from({ length: 40 }, (_, k) => gq[Math.min(w.h - 1, Math.max(0, y0 - 6)) * w.w + Math.round(x0 + (x1 - x0) * k / 40)]));
+      for (let yy = Math.max(0, y0); yy < Math.min(w.h, y1); yy++) for (let xx = Math.max(0, x0); xx < Math.min(w.w, x1); xx++) { tot++; if (Math.abs(gq[yy * w.w + xx] - bg) > 60) ink++; }
+      if (!tot || ink / tot < 0.04 || ink / tot > 0.6) continue;
+      Core.erase(w, x0, y0, x1, y1); x.putImageData(new ImageData(w.d, w.w, w.h), 0, 0); it.blob = await toBlob(c, 0.92); agg.again++;
+      for (const l of it.lines) for (const wd of l.words) { const cx = (wd.x0 + wd.x1) / 2 / it.W, cy = (wd.y0 + wd.y1) / 2 / it.H; if (cx > g.box[0] && cx < g.box[2] && cy > g.box[1] && cy < g.box[3]) wd.erased = true; }
+    } }
+};
+/* ---------------- document planning: cuts, overlaps, scale, placement ---------------- */
+const lev = (a, b) => {
+  if (a === b) return 1; const n = a.length, m = b.length; if (!n || !m) return 0;
+  if (Math.abs(n - m) / Math.max(n, m) > 0.35) return 0;
+  let prev = new Array(m + 1), cur = new Array(m + 1); for (let j = 0; j <= m; j++) prev[j] = j;
+  for (let i = 1; i <= n; i++) { cur[0] = i; for (let j = 1; j <= m; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); [prev, cur] = [cur, prev]; }
+  return 1 - prev[m] / Math.max(n, m);
+};
+const EXH = /^\W{0,3}(exhibit|appendix|attachment|annex|schedule)\s*[\dA-Z]/i, NUMH = /^\W{0,3}\d{1,2}(\.\d+)*\.?\s+[A-Z][A-Za-z]/, SECT = { test: (t) => EXH.test(t) || NUMH.test(t) };
+const rowsOf = (L) => {
+  const rows = [];
+  for (const l of L) { const r = rows.find(r => Math.min(r.y1, l.y1) - Math.max(r.y0, l.y0) > 0.5 * Math.min(r.y1 - r.y0, l.y1 - l.y0)); if (r) { r.ls.push(l); r.y0 = Math.min(r.y0, l.y0); r.y1 = Math.max(r.y1, l.y1); } else rows.push({ y0: l.y0, y1: l.y1, ls: [l] }); }
+  for (const r of rows) { r.ls.sort((a, b) => a.x0 - b.x0); r.text = r.ls.map(l => l.text).join(' '); r.x0 = r.ls[0].x0; r.conf = r.ls.reduce((m, l) => l.text.length > m.text.length ? l : m).conf; }
+  return rows.sort((a, b) => a.y0 - b.y0);
+};
+const planDoc = (items, st, G, rep) => {
+  const R = rules(st), n = items.length;
+  // 1. per-photo bounds, browser chrome, headers/footers
+  const topKey = new Map();
+  items.forEach(it => { const seen = new Set(); for (const l of it.lines) if ((l.y0 + l.y1) / 2 < it.H * 0.1) { const k = norm(l.text).replace(/\d/g, '').slice(0, 8); if (k.length >= 6 && !seen.has(k)) { seen.add(k); topKey.set(k, (topKey.get(k) || 0) + 1); } } });
+  const need = Math.max(2, Math.ceil(n * 0.4));
+  let hfCount = 0;
+  for (const it of items) {
+    it.top = 0; it.bot = it.H; it.bands = []; it.brkTop = false; it.brkBot = false; it.skip = false;
+    const L = it.lines;
+    for (const l of L) { const cy = (l.y0 + l.y1) / 2; if (cy < it.H * 0.12 && (R.chrome.test(l.text) || (l.x0 > it.W * 0.8 && l.text.length <= 20) || (l.x1 < it.W * 0.3 && /\.\.\.|…|×/.test(l.text)) || (n > 2 && (topKey.get(norm(l.text).replace(/\d/g, '').slice(0, 8)) || 0) >= need))) it.top = Math.max(it.top, l.y1 + 4); }
+    for (const l of L) if ((l.y0 + l.y1) / 2 > it.H * 0.95 && l.conf < 50 && l.text.length < 12) it.bot = Math.min(it.bot, l.y0 - 4);
+    if (!(st.header || st.footer) || !L.length) continue;
+    const m = markHF(L, st, R, it.pitch), inside = (l) => l.y0 >= it.top - 2 && l.y1 <= it.bot + 2;
+    let g = null, lastKept = null; const groups = [];
+    for (let i = 0; i < L.length; i++) { const l = L[i]; if (!inside(l)) continue;
+      if (m[i]) { if (!g) g = { y0: l.y0, y1: l.y1, prev: lastKept, next: null, n: 0 }; g.y0 = Math.min(g.y0, l.y0); g.y1 = Math.max(g.y1, l.y1); g.n++; l.hf = true; }
+      else if (l.conf >= 40) { if (g && l.y0 >= g.y1 - 2) { g.next = l.y0; groups.push(g); g = null; } if (!g) lastKept = Math.max(lastKept == null ? -1 : lastKept, l.y1); } }
+    if (g) groups.push(g);
+    for (const b of groups) {
+      hfCount += b.n;
+      const s = b.prev != null ? (b.prev + b.y0) / 2 : it.top, e = b.next != null ? (b.y1 + b.next) / 2 : it.bot;
+      if (s <= it.top + it.pitch * 0.5) { it.top = Math.max(it.top, e); if (b.prev == null) it.brkTop = true; }
+      else if (e >= it.bot - it.pitch * 0.5) { it.bot = Math.min(it.bot, s); it.brkBot = true; }
+      else it.bands.push([s, e]);
+    }
+  }
+  if (hfCount) rep.push(['', `Removed ${hfCount} header and footer line${hfCount > 1 ? 's' : ''}${st.breaks ? ' and started a new page at each cut' : ''}.`]);
+  const kept = (it) => it.lines.filter(l => !l.hf && l.conf >= 45 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b));
+  // 2. title on page 1
+  if (st.title && items[0] && items[0].lines.length) {
+    const it = items[0], K = kept(it), lim = it.top + (it.bot - it.top) * 0.6;
+    const k = K.findIndex(l => l.y0 < lim && (/^\W{0,2}[1lI7|]\s?[.)]?\s+[A-Z][A-Z/&,\- ]{3,}/.test(l.text) || /^\W{0,3}(\d[.)]?\s+)?(purpose|scope|introduction|objective)s?\b/i.test(l.text)));
+    if (k > 0) { const l = K[k], pv = K[k - 1]; it.top = (pv.y1 + l.y0) / 2; rep.push(['', `Removed the title block above “${l.text.slice(0, 40)}” on page 1.`]); }
+    else if (k < 0) rep.push(['w', 'Could not find section 1 on the first photo, so the title on page 1 was kept.']);
+  }
+  const keptRows = (it) => rowsOf(it.lines.filter(l => !l.hf && l.conf >= 20 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b)));
+  // half-visible lines at a photo edge are cut off: the neighbouring photo shows them whole
+  items.forEach((it, i) => { const h = it.hMed || 20, R2 = keptRows(it);
+    if (i < n - 1 && R2.length > 1) { const r = R2[R2.length - 1]; if (r.y1 >= it.bot - h * 0.8 && r.conf < 60) it.bot = (R2[R2.length - 2].y1 + r.y0) / 2; }
+    if (i > 0 && R2.length > 1) { const r = R2[0]; if (r.y0 <= it.top + h * 0.8 && r.conf < 60) it.top = (r.y1 + R2[1].y0) / 2; } });
+  // 3. overlaps between neighbours
+  let prev = null, prevIdx = -1;
+  for (let i = 0; i < n; i++) {
+    const B = items[i]; if (!prev) { prev = B; prevIdx = i; continue; }
+    const A = prev;
+    if ((st.overlap || st.dedupe) && A.lines.length && B.lines.length) {
+      const Ak = keptRows(A).filter(l => norm(l.text).length >= 8), Bk = keptRows(B).filter(l => norm(l.text).length >= 8);
+      const Ac = Ak.slice(-22), Bc = Bk.slice(0, 22), pairs = []; let lastA = -1;
+      for (const b of Bc) { const nb = norm(b.text); let best = -1, bv = 0;
+        Ac.forEach((a, j) => { if (j <= lastA) return; const v = lev(norm(a.text), nb), need = Math.min(nb.length, norm(a.text).length) < 15 ? 0.9 : 0.8; if (v >= need && v > bv) { bv = v; best = j; } });
+        if (best >= 0) { pairs.push([Ac[best], b]); lastA = best; } }
+      const one = pairs.length === 1 && pairs[0], ln = one ? norm(one[1].text).length : 0;
+      const strong = pairs.length >= 2 || (one && (ln >= 20 || (ln >= 10 && lev(norm(one[0].text), norm(one[1].text)) >= 0.9 && Ak.indexOf(one[0]) >= Ak.length - 3 && Bk.indexOf(one[1]) <= 2)));
+      if (strong) {
+        const Bafter = Bk.filter(l => l.y0 > pairs[pairs.length - 1][1].y1);
+        if (st.dedupe && (Bafter.length === 0 || pairs.length >= Bk.length * 0.85)) { B.skip = true; rep.push(['', `Photo ${i + 1} repeats photo ${prevIdx + 1}, so it was left out.`]); continue; }
+        if (st.overlap) {
+          const allA = keptRows(A), allB = rowsOf(B.lines.filter(l => l.conf >= 20)), after = (L, l) => L.find(o => o.y0 > l.y1 - 2 && o !== l), before = (L, l) => { let r = null; for (const o of L) if (o.y1 < l.y0 + 2 && o !== l) r = o; return r; };
+          const edge = pairs.find(([a]) => a.y1 > A.bot - A.pitch * 0.6);
+          if (edge) { const [a, b] = edge, pa = before(allA, a), pb = before(allB, b); A.bot = pa ? (pa.y1 + a.y0) / 2 : a.y0 - A.pitch * 0.3; B.top = pb ? (pb.y1 + b.y0) / 2 : Math.max(0, b.y0 - B.pitch * 0.3); }
+          else { const [a, b] = pairs[pairs.length - 1], na = after(allA, a), nb = after(allB, b); A.bot = na ? (a.y1 + na.y0) / 2 : a.y1 + A.pitch * 0.3; B.top = nb ? (b.y1 + nb.y0) / 2 : b.y1 + B.pitch * 0.3; }
+          B.pairs = pairs; B.pairWith = A;
+          rep.push(['', `Photos ${prevIdx + 1} and ${i + 1} share ${pairs.length} line${pairs.length > 1 ? 's' : ''} — kept once.`]);
+        }
+      } else if (Bk.slice(0, 3).some(l => l.y0 < Bk[0].y1 + B.pitch && SECT.test(l.text))) { if (Bk.slice(0, 3).some(l => EXH.test(l.text))) B.newPage = true; }
+      else if (st.overlap && !A.brkBot && !B.brkTop) rep.push(['w', `No repeated lines between photos ${prevIdx + 1} and ${i + 1} — check that nothing is missing between them.`]);
+    }
+    prev = B; prevIdx = i;
+  }
+  // 4. scale and horizontal placement
+  const use = items.filter(it => !it.skip);
+  const withText = use.filter(it => it.hMed > 0 && kept(it).length);
+  let T = median(withText.map(it => it.hMed)) || 24;
+  for (const it of use) { const K = kept(it).filter(l => l.text.length >= 3); it.L = K.length ? Math.min(...K.map(l => l.x0)) : 0; it.R = K.length ? Math.max(...K.map(l => l.x1)) : it.W; if (!K.length) { it.L = 0; it.R = it.W; } }
+  T = Math.min(T, G.PW * 0.019);
+  const widest = Math.max(1, ...use.map(it => (it.R - it.L) * (it.hMed ? T / it.hMed : 1)));
+  if (widest > G.CW) T *= G.CW / widest;
+  let docLeft = null;
+  for (const it of use) {
+    it.s = it.hMed && kept(it).length ? T / it.hMed : G.CW / it.W;
+    const pad = Math.max(40, (it.hMed || 20) * 4); it.cx0 = it.hMed ? Math.max(0, it.L - pad) : 0; it.cx1 = it.hMed ? Math.min(it.W, it.R + pad) : it.W;
+    if (it.pairs && it.pairWith && it.pairWith.s) it.dx = median(it.pairs.map(([a, b]) => it.pairWith.dx + a.x0 * it.pairWith.s - b.x0 * it.s));
+    else it.dx = (docLeft == null ? G.M : docLeft) - it.L * it.s;
+    if (!it.hMed) it.dx = G.M;
+    const right = it.dx + it.R * it.s; if (right > G.PW - G.M * 0.4) it.dx -= right - (G.PW - G.M * 0.4);
+    if (it.dx + it.L * it.s < G.M * 0.4) it.dx = G.M * 0.4 - it.L * it.s;
+    if (docLeft == null && it.hMed) docLeft = it.dx + it.L * it.s;
+  }
+  // 5. flow: kept intervals with page breaks
+  const flow = [];
+  for (const it of use) {
+    if (st.breaks && (it.brkTop || it.newPage)) flow.push({ brk: true });
+    let segs = [[Math.max(0, it.top), Math.min(it.H, it.bot)]];
+    for (const [a, b] of it.bands.sort((x, y) => x[0] - y[0])) { const out = []; for (const [s, e] of segs) { if (b <= s || a >= e) out.push([s, e]); else { if (a > s) out.push([s, a]); if (b < e) out.push([b, e]); } } segs = out; }
+    segs.forEach(([s, e], k) => { if (e - s > 4) flow.push({ it, y0: s, y1: e }); if (k < segs.length - 1 && st.breaks) flow.push({ brk: true }); });
+    if (st.breaks && it.brkBot) flow.push({ brk: true });
+  }
+  return flow;
+};
+const paginate = (flow, G) => {
+  const pages = [[]]; let y = 0;
+  const newPage = () => { if (pages[pages.length - 1].length) { pages.push([]); y = 0; } };
+  const split = (it, a, b) => { // best cut between a and b in photo rows
+    const L = it.lines; let best = -1;
+    for (const l of L) { const c = l.y1 + 2; if (c > a + 10 && c <= b && !L.some(o => o.y0 < c && o.y1 > c)) best = Math.max(best, c); }
+    if (best > 0) return best;
+    let bv = Infinity, by = b; for (let yy = Math.round(b); yy > a + (b - a) * 0.7; yy--) { const v = it.ink[yy] || 0; if (v < bv) { bv = v; by = yy; } if (v === 0) break; }
+    return by;
+  };
+  for (const f of flow) {
+    if (f.brk) { if (y > G.CH * 0.12) newPage(); continue; }
+    let a = f.y0; const it = f.it;
+    while (a < f.y1 - 2) {
+      const room = (G.CH - y) / it.s;
+      if (f.y1 - a <= room) { pages[pages.length - 1].push({ it, a, b: f.y1, y }); y += (f.y1 - a) * it.s; break; }
+      let c = split(it, a, a + room);
+      if (c - a < room * 0.25 && y > 0) { newPage(); continue; }
+      if (c <= a + 4) c = a + room;
+      pages[pages.length - 1].push({ it, a, b: c, y }); a = c; newPage();
+    }
+  }
+  return pages.filter(p => p.length);
+};
+
+/* ---------------- rendering and PDF ---------------- */
+const bmpCache = new Map();
+const bmpOf = async (it) => { if (!bmpCache.has(it.i)) { if (bmpCache.size > 3) { const [k, v] = bmpCache.entries().next().value; v.close && v.close(); bmpCache.delete(k); } bmpCache.set(it.i, await createImageBitmap(it.blob)); } return bmpCache.get(it.i); };
+const renderDocPage = async (pl, G) => {
+  const c = document.createElement('canvas'); c.width = G.PW; c.height = G.PH; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, G.PW, G.PH);
+  const texts = [];
+  for (const { it, a, b, y } of pl) {
+    const bm = await bmpOf(it), s = it.s;
+    x.drawImage(bm, it.cx0, a, it.cx1 - it.cx0, b - a, it.dx + it.cx0 * s, G.MT + y, (it.cx1 - it.cx0) * s, (b - a) * s);
+    for (const l of it.lines) { const cy = (l.y0 + l.y1) / 2, cx = (l.x0 + l.x1) / 2; if (l.hf || cy < a || cy >= b || cx < it.cx0 || cx > it.cx1) continue; const t = lineText(l); if (t) texts.push({ text: t, x: it.dx + l.x0 * s, y: G.MT + y + (l.y0 - a) * s, w: (l.x1 - l.x0) * s, h: (l.y1 - l.y0) * s }); }
+  }
+  return { blob: await toBlob(c, 0.86), texts, w: G.PW, h: G.PH };
+};
+const renderSlide = async (it) => {
+  const texts = it.lines.filter(l => !l.gone).map(l => ({ text: lineText(l), x: l.x0, y: l.y0, w: l.x1 - l.x0, h: l.y1 - l.y0 })).filter(t => t.text);
+  return { blob: it.blob, texts, w: it.W, h: it.H };
+};
+const makePdf = async (pages, st, rep) => {
+  const P = await libReady('PDFLib');
+  const doc = await P.PDFDocument.create(); doc.setTitle(st.fname || 'Document OCR'); doc.setCreator('Photo to OCR PDF');
+  for (const f of $('prev').files || []) {
+    try { const src = await P.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); const cp = await doc.copyPages(src, src.getPageIndices()); cp.forEach(pg => doc.addPage(pg)); rep.push(['', `Put ${cp.length} page${cp.length > 1 ? 's' : ''} from “${f.name}” first.`]); }
+    catch (e) { rep.push(['w', `Could not read “${f.name}”, so it was not added.`]); }
+  }
+  const font = await doc.embedFont(P.StandardFonts.Helvetica), okc = new Map();
+  const safe = (t) => [...t].map(ch => { if (!okc.has(ch)) { let ok = true; try { font.widthOfTextAtSize(ch, 10); } catch (e) { ok = false; } okc.set(ch, ok); } return okc.get(ch) ? ch : '?'; }).join('');
+  for (const pg of pages) {
+    const ptW = pg.w > pg.h ? 720 : (st.psize === 'letter' ? 612 : 595.28), k = ptW / pg.w, ptH = pg.h * k;
+    const img = await doc.embedJpg(new Uint8Array(await pg.blob.arrayBuffer())), page = doc.addPage([ptW, ptH]);
+    page.drawImage(img, { x: 0, y: 0, width: ptW, height: ptH });
+    if (!st.ocr) continue;
+    for (const t of pg.texts) {
+      const txt = safe(t.text); if (!txt.trim()) continue;
+      const size = Math.max(2, t.h * k * 0.82), tw = font.widthOfTextAtSize(txt, size) || 1, sq = Math.max(10, Math.min(500, t.w * k / tw * 100));
+      page.pushOperators(P.pushGraphicsState(), P.setCharacterSqueeze(sq), P.setTextRenderingMode(P.TextRenderingMode.Invisible));
+      page.drawText(txt, { x: t.x * k, y: ptH - (t.y + t.h) * k + t.h * k * 0.2, size, font });
+      page.pushOperators(P.popGraphicsState());
+    }
+  }
+  return doc.save();
+};
+
+/* ---------------- build ---------------- */
+const stage = (t) => { $('stage').textContent = t; };
+const bar = (f) => { $('bar').style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; };
+const build = async () => {
+  if (S.busy || !S.photos.length) return;
+  const t = $('instr').value.trim(); if (t && t !== S.applied) await applyInstr();
+  S.busy = true; $('build').disabled = true; $('apply').disabled = true; renderGrid();
+  const st = { ...S.set }, sl = st.mode === 'slides', rep = [], N = S.photos.length, agg = { n: 0, erased: new Set(), kept: new Set(), hf: new Set() };
+  const G = sl ? null : (st.psize === 'letter' ? { PW: 1700, PH: 2200 } : { PW: 1654, PH: 2339 });
+  if (G) { G.M = 120; G.MT = 110; G.CW = G.PW - 2 * G.M; G.CH = G.PH - 2 * G.MT; }
+  try {
+    const needOCR = st.ocr || list(st.erase).length || st.header || st.footer || st.dedupe || (!sl && (st.overlap || st.title));
+    let worker = null; bar(0.02);
+    if (needOCR) { stage('Loading the text reader (first time takes a little longer)…'); try { worker = await getWorker(); } catch (e) { rep.push(['w', 'The text reader could not load here, so overlaps, headers and footers were not matched and the PDF has no text layer.']); } }
+    const items = [];
+    for (let i = 0; i < N; i++) {
+      const p = S.photos[i]; p.status = 'Straightening'; renderGrid(); stage(`Photo ${i + 1} of ${N}: straightening…`);
+      const it = await processPhoto(p, i, worker, st, rep, (m) => { if (m.status === 'recognizing text') { stage(`Photo ${i + 1} of ${N}: reading text ${Math.round(m.progress * 100)}%`); bar(0.05 + 0.75 * (i + m.progress) / N); } }, agg);
+      items.push(it); p.status = 'Done'; renderGrid(); bar(0.05 + 0.75 * (i + 1) / N);
+    }
+    if (sl) await replayMarks(items, agg);
+    const pl_ = (set) => { const a = [...set]; return a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '); };
+    if (agg.n) rep.push(['', `Erased ${agg.n} logo or word mark${agg.n > 1 ? 's' : ''} on photo${agg.erased.size > 1 ? 's' : ''} ${pl_(agg.erased)}.`]);
+    if (agg.again) rep.push(['', `Also painted out the same mark in the same place on ${agg.again} slide${agg.again > 1 ? 's' : ''} where the reader missed it.`]);
+    if (agg.hf.size) rep.push(['', `Erased header/footer text on slide${agg.hf.size > 1 ? 's' : ''} ${pl_(agg.hf)}.`]);
+    if (agg.kept.size) rep.push(['w', `Kept the word where it sits inside a sentence on photo${agg.kept.size > 1 ? 's' : ''} ${pl_(agg.kept)}. Use the erase box in the editor if it should go.`]);
+    stage('Laying out pages…');
+    let pages = [];
+    if (sl) {
+      let prevKey = '';
+      for (const it of items) { const key = norm(it.lines.map(l => l.text).join(' ')); if (st.dedupe && key.length > 20 && key === prevKey) { rep.push(['', `Slide photo ${it.i + 1} repeats the one before, so it was left out.`]); continue; } prevKey = key; pages.push(await renderSlide(it)); }
+      rep.unshift(['', `Straightened ${items.length} photo${items.length > 1 ? 's' : ''} into ${pages.length} slide page${pages.length > 1 ? 's' : ''} of 1920 × 1080.`]);
+    } else {
+      const flow = planDoc(items, st, G, rep), pl = paginate(flow, G);
+      for (let k = 0; k < pl.length; k++) { stage(`Drawing page ${k + 1} of ${pl.length}…`); pages.push(await renderDocPage(pl[k], G)); bar(0.8 + 0.15 * (k + 1) / pl.length); }
+      rep.unshift(['', `Joined ${items.filter(i => !i.skip).length} photo${N > 1 ? 's' : ''} into ${pages.length} ${st.psize === 'letter' ? 'Letter' : 'A4'} page${pages.length > 1 ? 's' : ''}, all the same size.`]);
+    }
+    bmpCache.forEach(b => b.close && b.close()); bmpCache.clear();
+    stage('Writing the PDF…');
+    const bytes = await makePdf(pages, st, rep); bar(1);
+    if (st.ocr && worker) rep.push(['', 'Added a hidden text layer, so the PDF can be searched and copied.']);
+    showOut(pages, bytes, st, rep);
+    stage('Done. Your PDF is ready below.');
+  } catch (e) { console.error(e); stage('Something went wrong: ' + (e && e.message ? e.message : e)); }
+  S.busy = false; $('apply').disabled = false; renderGrid();
+};
+$('build').onclick = build;
+
+const showOut = (pages, bytes, st, rep) => {
+  if (S.out) S.out.urls.forEach(u => URL.revokeObjectURL(u));
+  const urls = pages.map(p => URL.createObjectURL(p.blob)), blob = new Blob([bytes], { type: 'application/pdf' });
+  S.out = { urls, blob, name: (st.fname || 'Document OCR').replace(/[\\/:*?"<>|#&]+/g, ' ').trim() + '.pdf' };
+  $('meta').textContent = `${S.out.name} · ${pages.length} page${pages.length > 1 ? 's' : ''} · ${(blob.size / 1048576).toFixed(1)} MB`;
+  $('pages').innerHTML = urls.map((u, i) => `<figure class="pg"><img src="${u}" alt="Page ${i + 1}" loading="lazy"><figcaption>Page ${i + 1}</figcaption></figure>`).join('');
+  $('rep').innerHTML = rep.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('');
+  $('savenote').textContent = ''; $('out').hidden = false; $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+const step = (d) => { const el = $('pages'); el.scrollBy({ left: d * el.clientWidth * 0.8, behavior: 'smooth' }); };
+$('pv').onclick = () => step(-1); $('nx').onclick = () => step(1);
+$('pages').addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
+$('dl').addEventListener('click', async () => {
+  if (!S.out) return;
+  const dl = null;
+  if (dl) {
+    try { await dl.save({ filename: S.out.name, data: S.out.blob }); $('savenote').textContent = 'Saved.'; }
+    catch (e) { $('savenote').textContent = e && e.code === 'declined' ? 'Save cancelled.' : e && e.code === 'host_unavailable' ? 'This app cannot save files — open the page in a browser to save it.' : 'Could not save the file here. Open this page in claude.ai in a browser to download it.'; }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(S.out.blob); a.download = S.out.name; document.body.appendChild(a); a.click(); a.remove();
+    $('savenote').textContent = 'Saved to your Downloads folder.';
+  }
+});
+renderGrid();
+}
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+</body>
+</html>
