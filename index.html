@@ -697,7 +697,7 @@ const rules = (st) => {
     foot: new RegExp('retrieved on|business use only|own\\.?\\s*facility|doc\\.?\\s*type\\s*:|prev\\.?\\s*document|^\\W*page:\\s*\\d+\\s*of\\s*\\d+' + (xf.length ? '|' + xf.join('|') : ''), 'i'),
     page: /\bpage:?\s*\d+\s*(of|\/)\s*\d+/i,
     head: new RegExp('number:\\s*\\S+.{0,50}(version|status)|eff\\.?\\s*date\\s*:|status:\\s*(effective|draft|approved|obsolete)|^\\W{0,3}name:\\s|^\\W{0,3}version:\\s*\\d' + (xh.length ? '|' + xh.join('|') : ''), 'i'),
-    chrome: /\bfind\s+te|\bcreate\s*$|\.\.\.\s*[x×]|^\W{0,3}[x×+]\W{0,3}$|^\W*(file|edit|view|home|insert)\s+(edit|view|insert|help)\b/i
+    chrome: /protected view|enable editing|can contain viruses|\bfind\s+te|\bcreate\s*$|\.\.\.\s*[x×]|^\W{0,3}[x×+]\W{0,3}$|^\W*(file|edit|view|home|insert)\s+(edit|view|insert|help)\b/i
   };
 };
 const markHF = (L, st, R, pitch) => {
@@ -787,6 +787,9 @@ const planDoc = (items, st, G, rep) => {
     const L = it.lines;
     for (const l of L) { const cy = (l.y0 + l.y1) / 2; if (cy < it.H * 0.12 && (R.chrome.test(l.text) || (l.x0 > it.W * 0.8 && l.text.length <= 20) || (l.x1 < it.W * 0.3 && /\.\.\.|…|×/.test(l.text)) || (n > 2 && (topKey.get(norm(l.text).replace(/\d/g, '').slice(0, 8)) || 0) >= need))) it.top = Math.max(it.top, l.y1 + 4); }
     for (const l of L) if ((l.y0 + l.y1) / 2 > it.H * 0.95 && l.conf < 50 && l.text.length < 12) it.bot = Math.min(it.bot, l.y0 - 4);
+    // rulers and cut-off scraps along the top edge: low-confidence lines before the first real line
+    for (const l of L) { if (l.y1 < it.top) continue; if ((l.y0 + l.y1) / 2 > it.H * 0.15) break;
+      const letters = (l.text.match(/[A-Za-z]/g) || []).length; if (l.conf < 55 || letters < 3 || letters < l.text.length * 0.4) it.top = Math.max(it.top, l.y1 + 3); else break; }
     if (!(st.header || st.footer) || !L.length) continue;
     const m = markHF(L, st, R, it.pitch), inside = (l) => l.y0 >= it.top - 2 && l.y1 <= it.bot + 2;
     let g = null, lastKept = null; const groups = [];
@@ -803,7 +806,7 @@ const planDoc = (items, st, G, rep) => {
     }
   }
   if (hfCount) rep.push(['', `Removed ${hfCount} header and footer line${hfCount > 1 ? 's' : ''}${st.breaks ? ' and started a new page at each cut' : ''}.`]);
-  const kept = (it) => it.lines.filter(l => !l.hf && l.conf >= 45 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b));
+  const kept = (it) => it.lines.filter(l => !l.hf && !l.rep && l.conf >= 45 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b));
   // 2. title on page 1
   if (st.title && items[0] && items[0].lines.length) {
     const it = items[0], K = kept(it), lim = it.top + (it.bot - it.top) * 0.6;
@@ -811,7 +814,32 @@ const planDoc = (items, st, G, rep) => {
     if (k > 0) { const l = K[k], pv = K[k - 1]; it.top = (pv.y1 + l.y0) / 2; rep.push(['', `Removed the title block above “${l.text.slice(0, 40)}” on page 1.`]); }
     else if (k < 0) rep.push(['w', 'Could not find section 1 on the first photo, so the title on page 1 was kept.']);
   }
-  const keptRows = (it) => rowsOf(it.lines.filter(l => !l.hf && l.conf >= 20 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b)));
+  // repeated table header rows (Word repeats them on every page): keep the first, drop the rest
+  if (n >= 3) {
+    const rowsAll = items.map(it => rowsOf(it.lines.filter(l => !l.hf && l.conf >= 20 && l.y1 <= it.bot + 2)));
+    const cands = [];
+    rowsAll.forEach((rs, i) => rs.forEach(r => { const k = norm(r.text); if (k.length < 15 || SECT.test(r.text) || R.page.test(r.text)) return;
+      let c = cands.find(c => lev(c.k, k) >= 0.8); if (!c) cands.push(c = { k, at: new Map() }); if (!c.at.has(i)) c.at.set(i, r); }));
+    let first = true, nrep = 0;
+    for (const c of cands) { if (c.at.size < 3) continue;
+      const order = [...c.at.keys()].sort((a, b) => a - b);
+      order.forEach((i, j) => { const it = items[i], r = c.at.get(i), rs = rowsAll[i], nx = rs[rs.indexOf(r) + 1];
+        let y1 = r.y1; if (nx && nx.y0 < r.y1 + it.pitch * 0.9 && norm(nx.text).length <= 6) { y1 = nx.y1; nx.ls.forEach(l => { l.rep = true; }); }
+        r.ls.forEach(l => { l.rep = true; });
+        if (j === 0) { r.ls.forEach(l => { l.rep = false; }); if (nx && y1 === nx.y1) nx.ls.forEach(l => { l.rep = false; }); return; }
+        const pv = rs.filter(o => o.y1 < r.y0 + 2 && !o.ls[0].rep && !o.ls[0].hf && o.y0 >= it.top - 2).pop(), nn = rs.find(o => o.y0 > y1 - 2 && !o.ls[0].rep);
+        const s0 = pv ? (pv.y1 + r.y0) / 2 : it.top, e0 = nn ? (y1 + nn.y0) / 2 : Math.min(it.bot, y1 + it.pitch * 0.4);
+        if (!pv || r.y0 < it.top) it.top = Math.max(it.top, e0); else it.bands.push([s0, e0, true]); nrep++; });
+      first = false; }
+    if (nrep) rep.push(['', `Removed ${nrep} repeated table header row${nrep > 1 ? 's' : ''}, keeping the first one.`]);
+  }
+  // blank space: trim the empty top and bottom of each photo and shrink big empty gaps
+  for (const it of items) { const ink = it.ink, h = it.pitch || 40, on = (y) => (ink[Math.round(y)] || 0) > 2;
+    let a = Math.max(0, Math.round(it.top)), b = Math.min(it.H - 1, Math.round(it.bot));
+    while (b > a && !on(b)) b--; while (a < b && !on(a)) a++;
+    if (b > a) { it.bot = Math.min(it.bot, b + h * 0.6); it.top = Math.max(it.top, a - h * 0.6); }
+    let run = -1; for (let y = Math.round(it.top); y <= it.bot; y++) { if (!on(y) && y < it.bot) { if (run < 0) run = y; } else { if (run >= 0 && y - run > h * 3) it.bands.push([run + h, y - h, true]); run = -1; } } }
+  const keptRows = (it) => rowsOf(it.lines.filter(l => !l.hf && !l.rep && l.conf >= 20 && l.y0 >= it.top - 2 && l.y1 <= it.bot + 2 && !it.bands.some(([a, b]) => l.y0 >= a && l.y1 <= b)));
   // half-visible lines at a photo edge are cut off: the neighbouring photo shows them whole
   items.forEach((it, i) => { const h = it.hMed || 20, R2 = keptRows(it);
     if (i < n - 1 && R2.length > 1) { const r = R2[R2.length - 1]; if (r.y1 >= it.bot - h * 0.8 && r.conf < 60) it.bot = (R2[R2.length - 2].y1 + r.y0) / 2; }
@@ -828,12 +856,17 @@ const planDoc = (items, st, G, rep) => {
         Ac.forEach((a, j) => { if (j <= lastA) return; const v = lev(norm(a.text), nb), need = Math.min(nb.length, norm(a.text).length) < 15 ? 0.9 : 0.8; if (v >= need && v > bv) { bv = v; best = j; } });
         if (best >= 0) { pairs.push([Ac[best], b]); lastA = best; } }
       const one = pairs.length === 1 && pairs[0], ln = one ? norm(one[1].text).length : 0;
-      const strong = pairs.length >= 2 || (one && (ln >= 20 || (ln >= 10 && lev(norm(one[0].text), norm(one[1].text)) >= 0.9 && Ak.indexOf(one[0]) >= Ak.length - 3 && Bk.indexOf(one[1]) <= 2)));
+      let geo = true;
+      if (pairs.length) { const la = pairs[pairs.length - 1][0], fb = pairs[0][1], fa = pairs[0][0], lb = pairs[pairs.length - 1][1];
+        const tailA = Ak.filter(r => r.y0 > la.y1 - 2).length, headB = Bk.filter(r => r.y1 < fb.y0 + 2).length;
+        const spanA = Ak.filter(r => r.y0 >= fa.y0 - 2 && r.y1 <= la.y1 + 2).length, spanB = Bk.filter(r => r.y0 >= fb.y0 - 2 && r.y1 <= lb.y1 + 2).length;
+        geo = tailA <= 2 && headB <= 2 && spanA <= pairs.length * 2 + 2 && spanB <= pairs.length * 2 + 2; }
+      const strong = geo && (pairs.length >= 2 || (one && (ln >= 20 || (ln >= 10 && lev(norm(one[0].text), norm(one[1].text)) >= 0.9 && Ak.indexOf(one[0]) >= Ak.length - 3 && Bk.indexOf(one[1]) <= 2))));
       if (strong) {
         const Bafter = Bk.filter(l => l.y0 > pairs[pairs.length - 1][1].y1);
         if (st.dedupe && (Bafter.length === 0 || pairs.length >= Bk.length * 0.85)) { B.skip = true; rep.push(['', `Photo ${i + 1} repeats photo ${prevIdx + 1}, so it was left out.`]); continue; }
         if (st.overlap) {
-          const allA = keptRows(A), allB = rowsOf(B.lines.filter(l => l.conf >= 20)), after = (L, l) => L.find(o => o.y0 > l.y1 - 2 && o !== l), before = (L, l) => { let r = null; for (const o of L) if (o.y1 < l.y0 + 2 && o !== l) r = o; return r; };
+          const allA = keptRows(A), allB = rowsOf(B.lines.filter(l => !l.rep && l.conf >= 20)), after = (L, l) => L.find(o => o.y0 > l.y1 - 2 && o !== l), before = (L, l) => { let r = null; for (const o of L) if (o.y1 < l.y0 + 2 && o !== l) r = o; return r; };
           const edge = pairs.find(([a]) => a.y1 > A.bot - A.pitch * 0.6);
           if (edge) { const [a, b] = edge, pa = before(allA, a), pb = before(allB, b); A.bot = pa ? (pa.y1 + a.y0) / 2 : a.y0 - A.pitch * 0.3; B.top = pb ? (pb.y1 + b.y0) / 2 : Math.max(0, b.y0 - B.pitch * 0.3); }
           else { const [a, b] = pairs[pairs.length - 1], na = after(allA, a), nb = after(allB, b); A.bot = na ? (a.y1 + na.y0) / 2 : a.y1 + A.pitch * 0.3; B.top = nb ? (b.y1 + nb.y0) / 2 : b.y1 + B.pitch * 0.3; }
@@ -869,8 +902,8 @@ const planDoc = (items, st, G, rep) => {
   for (const it of use) {
     if (st.breaks && (it.brkTop || it.newPage)) flow.push({ brk: true });
     let segs = [[Math.max(0, it.top), Math.min(it.H, it.bot)]];
-    for (const [a, b] of it.bands.sort((x, y) => x[0] - y[0])) { const out = []; for (const [s, e] of segs) { if (b <= s || a >= e) out.push([s, e]); else { if (a > s) out.push([s, a]); if (b < e) out.push([b, e]); } } segs = out; }
-    segs.forEach(([s, e], k) => { if (e - s > 4) flow.push({ it, y0: s, y1: e }); if (k < segs.length - 1 && st.breaks) flow.push({ brk: true }); });
+    for (const [a, b, soft] of it.bands.sort((x, y) => x[0] - y[0])) { const out = []; for (const [s, e, sf] of segs) { if (b <= s || a >= e) out.push([s, e, sf]); else { if (a > s) out.push([s, a, soft]); if (b < e) out.push([b, e, sf]); } } segs = out; }
+    segs.forEach(([s, e, soft], k) => { if (e - s > 4) flow.push({ it, y0: s, y1: e }); if (k < segs.length - 1 && st.breaks && !soft) flow.push({ brk: true }); });
     if (st.breaks && it.brkBot) flow.push({ brk: true });
   }
   return flow;
@@ -909,7 +942,7 @@ const renderDocPage = async (pl, G) => {
   for (const { it, a, b, y } of pl) {
     const bm = await bmpOf(it), s = it.s;
     x.drawImage(bm, it.cx0, a, it.cx1 - it.cx0, b - a, it.dx + it.cx0 * s, G.MT + y, (it.cx1 - it.cx0) * s, (b - a) * s);
-    for (const l of it.lines) { const cy = (l.y0 + l.y1) / 2, cx = (l.x0 + l.x1) / 2; if (l.hf || cy < a || cy >= b || cx < it.cx0 || cx > it.cx1) continue; const t = lineText(l); if (t) texts.push({ text: t, x: it.dx + l.x0 * s, y: G.MT + y + (l.y0 - a) * s, w: (l.x1 - l.x0) * s, h: (l.y1 - l.y0) * s }); }
+    for (const l of it.lines) { const cy = (l.y0 + l.y1) / 2, cx = (l.x0 + l.x1) / 2; if (l.hf || l.rep || cy < a || cy >= b || cx < it.cx0 || cx > it.cx1) continue; const t = lineText(l); if (t) texts.push({ text: t, x: it.dx + l.x0 * s, y: G.MT + y + (l.y0 - a) * s, w: (l.x1 - l.x0) * s, h: (l.y1 - l.y0) * s }); }
   }
   return { blob: await toBlob(c, 0.86), texts, w: G.PW, h: G.PH };
 };
